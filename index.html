@@ -677,6 +677,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
   font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
 #map{position:absolute;inset:0;background:#000}
 .leaflet-container{background:#000}
+.base-dark{filter:invert(1) hue-rotate(180deg) brightness(.5) contrast(.9) saturate(.4)}
 .leaflet-control-attribution{font-size:9px;background:rgba(0,0,0,.5)!important;color:#888}
 .leaflet-control-attribution a{color:#aaa}
 
@@ -1300,7 +1301,7 @@ function loadTilePixels(z,x,y){
  Sonuç kaba bir tahmindir; gerçek değer arazi, yükseklik ve hava şeffaflığına göre değişir.
 */
 async function estimateBortle(lat,lng){
-  const ck = `bortle:${lat.toFixed(3)},${lng.toFixed(3)}`;
+  const ck = `bortle2:${lat.toFixed(3)},${lng.toFixed(3)}`;
   const cached = LS.get(ck,null); if(cached) return cached;
   const z=7, n=2**z;
   const fx=(lng+180)/360*n;
@@ -1315,11 +1316,8 @@ async function estimateBortle(lat,lng){
   }
   const tiles=(await Promise.all(jobs)).filter(Boolean);
   if(tiles.length<5) throw new Error("Uydu verisi alınamadı");
-  // arka plan seviyesi: tüm piksellerin parlaklık dağılımının alt kısmı
-  const hist=new Uint32Array(256); let total=0;
-  for(const t of tiles){ const d=t.d; for(let i=0;i<d.length;i+=16){ const L=(0.3*d[i]+0.59*d[i+1]+0.11*d[i+2])|0; hist[L]++; total++; } }
-  let acc=0, bg=0; for(let i=0;i<256;i++){ acc+=hist[i]; if(acc>total*0.35){ bg=i; break; } }
-  const floor = bg+12;
+  // Black Marble'da arazi mavimsi, yapay ışık sarı-turuncu (doygun merkezler beyaz).
+  // Yalnızca "sıcak" pikseller ışık sayılır; mavi arazi, kar ve tuz düzlükleri elenir.
   let S=0, local=0;
   const maxR = 120/kmPerPx;
   for(const t of tiles){
@@ -1329,16 +1327,19 @@ async function estimateBortle(lat,lng){
       for(let i=0;i<256;i++){
         const xx=ox+i-px; const rpx=Math.hypot(xx,yy); if(rpx>maxR) continue;
         const k=(j*256+i)*4;
-        const L=0.3*d[k]+0.59*d[k+1]+0.11*d[k+2];
-        if(L<=floor) continue;
-        const lin=Math.pow((L-floor)/(255-floor),2.2);
+        const R=d[k], G=d[k+1], B=d[k+2];
+        let l;
+        if(R>235 && G>235 && B>200) l=1;
+        else { l=((R+G)/2 - B - 20)/200; if(l<=0) continue; if(l>1) l=1; }
+        const lin=l*l;
         const km=Math.max(1, rpx*kmPerPx);
         S += lin * (kmPerPx*kmPerPx) / Math.pow(km,2.5);
         if(km<=2) local=Math.max(local,lin);
       }
     }
   }
-  const TH=[2e-4,6e-4,2e-3,7e-3,0.03,0.12,0.4,1.5]; // B1..B8 üst sınırları
+  // B1..B8 üst sınırları — Türkiye'de bilinen 18 noktaya göre kalibre edildi (Aralık 2026)
+  const TH=[1e-3,1.5e-2,6e-2,0.18,0.45,1.5,2.5,6];
   let b=9; for(let i=0;i<TH.length;i++){ if(S<TH[i]){ b=i+1; break; } }
   const out={b, S, local};
   LS.set(ck,out);
@@ -1365,8 +1366,8 @@ async function getClouds(lat,lng){
 
 /* ===================== Harita ===================== */
 const map = L.map("map",{zoomControl:false, attributionControl:true, worldCopyJump:true}).setView([39.0,35.2],6);
-const base = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-  {maxZoom:18, subdomains:"abcd", attribution:'© OpenStreetMap, © CARTO'}).addTo(map);
+const base = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {maxZoom:18, className:"base-dark", attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 const bm = L.tileLayer(BM_URL.replace("{z}","{z}"),
   {maxNativeZoom:8, maxZoom:18, opacity:.85, attribution:'Gece ışıkları: NASA Black Marble (VIIRS)'}).addTo(map);
 $("#opa").oninput=e=>bm.setOpacity(e.target.value/100);
@@ -1549,7 +1550,7 @@ function renderInfo(){
     <p><b>Mevsim:</b> Türkiye'den galaktik merkez Şubat sonu–Ekim arası görünür; en iyi dönem Mayıs–Ağustos. Kasım–Ocak'ta skorlar doğal olarak düşük çıkar.</p>
     <p><b>Kırmızı mod (🔴):</b> Ekranı kırmızıya çevirip karartır; telefon parlaklığını da en aza indir.</p>
     <p><b>İnternetsiz:</b> Ay, karanlık saatleri, galaktik merkez, takvim ve kayıtlı yerler çalışır. Harita karoları, uydu Bortle'u ve bulut için internet gerekir (bir kez bakılan noktaların Bortle'u ve son bulut tahmini kaydedilir).</p>
-    <p class="muted">Veri: NASA GIBS / Black Marble 2016, Open-Meteo, © OpenStreetMap & CARTO. Ay/Güneş: SunCalc.</p>
+    <p class="muted">Veri: NASA GIBS / Black Marble 2016, Open-Meteo, © OpenStreetMap. Ay/Güneş: SunCalc.</p>
   </div>
   <div class="card small"><div class="row between"><span>Kayıtlı yerlerini yedekle</span><button class="btn small" id="bExp">Kopyala</button></div>
   <div class="row between" style="margin-top:8px"><span>Yedekten geri yükle</span><button class="btn small" id="bImp">Yapıştır</button></div></div>`;

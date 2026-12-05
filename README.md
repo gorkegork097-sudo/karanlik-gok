@@ -30,4 +30,4 @@ Samanyolu fotoğrafçılığı için Türkiye ışık kirliliği haritası. Tek 
 - Kayıtlı yerler tarayıcının hafızasında durur; tarayıcı verisini silersen gider. **?** sekmesinden yedek al.
 - Hazır noktaların konumları yaklaşıktır.
 
-Veri: NASA GIBS / Black Marble 2016 · Open-Meteo · © OpenStreetMap & CARTO · SunCalc · Leaflet
+Veri: NASA GIBS / Black Marble 2016 · Open-Meteo · © OpenStreetMap · SunCalc · Leaflet
